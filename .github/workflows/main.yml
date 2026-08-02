@@ -93,7 +93,9 @@ jobs:
           LOGGER_FILE="$WORKING_LOCATION/build/DerivedDataApp/SourcePackages/checkouts/CocoaLumberjack/Sources/CocoaLumberjack/DDTTYLogger.m"
           if [ -f "$LOGGER_FILE" ]; then
             # 在文件最前面插入 #import <time.h>
-            sed -i '1s/^/#import <time.h>\\n/' "$LOGGER_FILE"
+            sed -i '' '1i\
+            #import <time.h>
+            ' "$LOGGER_FILE"
           fi
 
           # 3. 修改 Info.plist（全屏）
