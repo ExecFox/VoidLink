@@ -71,50 +71,62 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_ENV"
 
-      - name: Build FullScreen IPA
-        run: |
-          set -euo pipefail
-          WORKING_LOCATION="$GITHUB_WORKSPACE"
-          APP="VoidLink"
-          VARIANT="FullScreen"
-          BUILD_ROOT="$WORKING_LOCATION/build"
+      -- name: Build FullScreen IPA
+  run: |
+    set -euo pipefail
+    WORKING_LOCATION="$GITHUB_WORKSPACE"
+    APP="VoidLink"
+    VARIANT="FullScreen"
+    BUILD_ROOT="$WORKING_LOCATION/build"
+    cd "$WORKING_LOCATION"
+    mkdir -p build && cd build
 
-          cd "$WORKING_LOCATION"
-          mkdir -p build && cd build
+    # 1. 先解析依赖包（下载 CocoaLumberjack 等源码）
+    xcodebuild \
+      -project "$WORKING_LOCATION/$APP.xcodeproj" \
+      -scheme "$APP" \
+      -derivedDataPath "$WORKING_LOCATION/build/DerivedDataApp" \
+      -resolvePackageDependencies
 
-          plutil -replace UIRequiresFullScreen -bool true "../$APP/Limelight-Info.plist"
+    # 2. 为 CocoaLumberjack 的 DDTTYLogger.m 添加缺失的头文件
+    LOGGER_FILE="$WORKING_LOCATION/build/DerivedDataApp/SourcePackages/checkouts/CocoaLumberjack/Sources/CocoaLumberjack/DDTTYLogger.m"
+    if [ -f "$LOGGER_FILE" ]; then
+      # 在文件最前面插入 #import <time.h>
+      sed -i '1s/^/#import <time.h>\\n/' "$LOGGER_FILE"
+    fi
 
-          xcodebuild \
-            -project "$WORKING_LOCATION/$APP.xcodeproj" \
-            -scheme "$APP" \
-            -configuration Release \
-            -derivedDataPath "$WORKING_LOCATION/build/DerivedDataApp" \
-            -destination 'generic/platform=iOS' \
-            clean build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_ENTITLEMENTS="" \
-            CODE_SIGNING_ALLOWED="NO" \
-            HEADER_SEARCH_PATHS="$SANITIZED_HEADER_SEARCH_PATHS"
+    # 3. 修改 Info.plist（原有步骤）
+    plutil -replace UIRequiresFullScreen -bool true "../$APP/Limelight-Info.plist"
 
-          DD_APP="$WORKING_LOCATION/build/DerivedDataApp/Build/Products/Release-iphoneos/$APP.app"
-          rm -rf "$BUILD_ROOT/Payload" "$BUILD_ROOT/$APP.app"
-          cp -R "$DD_APP" "$BUILD_ROOT/$APP.app"
-          (codesign --remove "$BUILD_ROOT/$APP.app" || true) 2>/dev/null
-          rm -rf "$BUILD_ROOT/$APP.app/_CodeSignature" "$BUILD_ROOT/$APP.app/embedded.mobileprovision" || true
+    # 4. 正式编译
+    xcodebuild \
+      -project "$WORKING_LOCATION/$APP.xcodeproj" \
+      -scheme "$APP" \
+      -configuration Release \
+      -derivedDataPath "$WORKING_LOCATION/build/DerivedDataApp" \
+      -destination 'generic/platform=iOS' \
+      clean build \
+      CODE_SIGN_IDENTITY="" \
+      CODE_SIGNING_REQUIRED=NO \
+      CODE_SIGN_ENTITLEMENTS="" \
+      CODE_SIGNING_ALLOWED="NO" \
+      HEADER_SEARCH_PATHS="$SANITIZED_HEADER_SEARCH_PATHS"
 
-          mkdir -p "$BUILD_ROOT/Payload"
-          cp -R "$BUILD_ROOT/$APP.app" "$BUILD_ROOT/Payload/$APP.app"
-
-          EXEC=$(defaults read "$BUILD_ROOT/Payload/$APP.app/Info" CFBundleExecutable 2>/dev/null || echo "$APP")
-          if [ -f "$BUILD_ROOT/Payload/$APP.app/$EXEC" ]; then
-            strip "$BUILD_ROOT/Payload/$APP.app/$EXEC" || true
-          fi
-
-          (cd "$BUILD_ROOT" && zip -qry "${APP}_${VARIANT}.ipa" Payload)
-          rm -rf "$BUILD_ROOT/Payload" "$BUILD_ROOT/$APP.app"
-
-          echo "Produced IPA: $BUILD_ROOT/${APP}_${VARIANT}.ipa"
+    # 后续打包步骤（与原来一致）
+    DD_APP="$WORKING_LOCATION/build/DerivedDataApp/Build/Products/Release-iphoneos/$APP.app"
+    rm -rf "$BUILD_ROOT/Payload" "$BUILD_ROOT/$APP.app"
+    cp -R "$DD_APP" "$BUILD_ROOT/$APP.app"
+    (codesign --remove "$BUILD_ROOT/$APP.app" || true) 2>/dev/null
+    rm -rf "$BUILD_ROOT/$APP.app/_CodeSignature" "$BUILD_ROOT/$APP.app/embedded.mobileprovision" || true
+    mkdir -p "$BUILD_ROOT/Payload"
+    cp -R "$BUILD_ROOT/$APP.app" "$BUILD_ROOT/Payload/$APP.app"
+    EXEC=$(defaults read "$BUILD_ROOT/Payload/$APP.app/Info" CFBundleExecutable 2>/dev/null || echo "$APP")
+    if [ -f "$BUILD_ROOT/Payload/$APP.app/$EXEC" ]; then
+      strip "$BUILD_ROOT/Payload/$APP.app/$EXEC" || true
+    fi
+    (cd "$BUILD_ROOT" && zip -qry "${APP}_${VARIANT}.ipa" Payload)
+    rm -rf "$BUILD_ROOT/Payload" "$BUILD_ROOT/$APP.app"
+    echo "Produced IPA: $BUILD_ROOT/${APP}_${VARIANT}.ipa"
 
       - name: Upload FullScreen IPA
         uses: actions/upload-artifact@v4
