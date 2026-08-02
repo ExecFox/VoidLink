@@ -21,14 +21,14 @@ jobs:
       - name: Set DEVELOPER_DIR and show versions
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_16.4.app
-          export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode.app
+          export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
           echo "DEVELOPER_DIR=$DEVELOPER_DIR"
           xcodebuild -version
           which clang
           which swiftc
         env:
-          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
 
       - name: Derive and sanitize HEADER_SEARCH_PATHS
         id: sanitize_paths
